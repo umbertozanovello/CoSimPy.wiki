@@ -1,11 +1,11 @@
 # CoSimPy
-CoSimPy is an open source Pyhton library aiming to combine results from electromagnetic (EM) simulation with circuit analysis through a co-simulation environment.
+CoSimPy is an open source Python library aiming to combine results from electromagnetic (EM) simulation with circuit analysis through a cosimulation environment.
 The library is developed specifically to deal with Magnetic Resonance Imaging (MRI) radiofrequency (RF) coils. Nevertheless, it is sufficiently general to be adopted in any context involving EM multiport simulations.
 
 The library is composed of three different classes:
-* S_Matrix class
-* EM_Field class
-* RF_Coil class
+* [S_Matrix class](#s_matrix-class)
+* [EM_Field class](#em_field-class)
+* [RF_Coil class](#rf_coil-class)
 
 The **S_Matrix** class is defined to manage the scattering parameters associated with any specific circuit. These can be either the scattering parameters associated with the simulated RF coil or with any other circuit which has to be connected. Specific methods are defined to handle the connection between different instances of its class.
 
@@ -25,12 +25,10 @@ N<sub>f</sub> *numpy ndarray* representing the frequency values, in hertz, over 
 number of frequency values over which the scattering parameters are defined (N<sub>f</sub>)
 * `S_Matrix.nPorts` : *int* <br>
 number of ports associated with the S Matrix (N<sub>P</sub>)
+* `S_Matrix.z0` : *numpy ndarray* <br>
+N<sub>P</sub> long *numpy ndarray* representing the real port impedances
 * `S_Matrix._S0` : *S_Matrix* <br>
-*S_Matrix* associated with the unconnected S Matrix. This property is used to store the *S_Matrix* of the unconnected S matrix if a connection is performed. If the *S_Matrix* has never been connected to any external network, this property will be `None`
-* `S_Matrix._p_incM` : *int* <br>
-This property is used to store the homonym output of the `_singlePortConnSMatrix` or `_fullPortsConnSMatrix` methods when a connection is performed. If the *S_Matrix* has never been connected to any external network, this property will be `None`
-* `S_Matrix._phaseM` : *int* <br>
-This property is used to store the homonym output of the `_singlePortConnSMatrix` or `_fullPortsConnSMatrix` method when a connection is performed. If the *S_Matrix* has never been connected to any external network, this property will be `None`
+*S_Matrix* associated with the original, unconnected S Matrix. This property is used to store the *S_Matrix* of the original, unconnected S matrix if a connection is performed. If the *S_Matrix* is not the results of any previous connections or connections data has not been stored, this property will be `None`. In addition to the standard properties of the S_Matrix instance, `S_Matrix._S0` also has `S_Matrix._p_incM` and `S_Matrix._phaseM` properties. These are N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 N<sub>P0</sub> *numpy.ndarray* where N<sub>f</sub> is the number of frequency values over which the S matrix is defined, N<sub>P</sub> is equal to `self.nPorts` and N<sub>P0</sub> is equal to `self._S0.nPorts`. `S_Matrix._p_incM(S_Matrix._phaseM)[i,j,k]` represent the absolute value(phase) of the power incident to port `k` of the original, unconnected S matrix, when port `j` of the `self` S matrix is supplied with 1 W incident power. 
 
 ### Methods
 
@@ -44,8 +42,8 @@ Parameters
 N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 N<sub>P</sub> *numpy ndarray* representing an N<sub>P</sub> ports S Matrix defined over N<sub>f</sub> frequency values
 * freqs : *list* or *numpy ndarray* <br>
 N<sub>f</sub> *list* or *numpy ndarray* representing the frequency values, in hertz, over which the scattering parameters are defined
-* z0 : *float*, *list* or *numpy ndarray*, *optional*<br>
-port impedances in ohm. These can be given as a N<sub>P</sub> *list* or *numpy ndarray*. If all the ports share the same impedances, a *float* value can be passed as parameter. Default is 50 ohm
+* z0 : *int*, *float*, *list* or *numpy ndarray*, *optional*<br>
+port impedances in ohm. These can be given as a N<sub>P</sub> *list* or *numpy ndarray*. If all the ports share the same impedances, a *float* or *int* value can be passed as parameter. Default is 50 ohm
 
 Returns
 
@@ -181,7 +179,7 @@ n_f = 10 #Number of frequency values
 frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False))
 
 S_Mat1 = S_Matrix(np.random.uniform(size=(n_f,1,1)), frequencies)
-S_Mat2 = S_Matrix(-1*np.ones((n_f,1,1)), frequencies) #S_Mat2: short circuit
+S_Mat2 = S_Matrix.sMatrixShort(frequencies) #S_Mat2: short circuit
 
 S_res = S_Mat1 + S_Mat2
 
@@ -221,11 +219,51 @@ n_f = 10 #Number of frequency values
 frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False))
 
 S_Mat1 = S_Matrix(np.random.uniform(size=(n_f,1,1)), frequencies)
-S_Mat2 = S_Matrix(-1*np.ones((n_f,1,1)), frequencies) #S_Mat2: short circuit
+S_Mat2 = S_Matrix.sMatrixShort(frequencies) #S_Mat2: short circuit
 
 S_res = S_Mat1 * S_Mat2
 
 (S_res.S == -1).all()
+
+'''
+Out:
+
+    True
+
+'''
+```
+
+### `__sub__(self,other)`
+
+\_\_sub__ method for *S_Matrix* instances. It computes the *S_Matrix* resultant from the cascade among the last port of `self` and the first port of `other` *S_Matrix* instances. `self` and `other` must be defined over the same frequency values and the impedance of the last port of `self` and of the first port of `other` must be equal. At least one among `self` and `other` *S_Matrix* instances must have more than 1 port.
+
+Parameters
+
+* self : *S_Matrix* <br>
+First *S_Matrix* instance
+* other : *S_Matrix* <br>
+Second *S_Matrix* instance whose first port is connected to the last port of `self`
+
+Returns
+
+* S_Matrix : *S_Matrix* <br>
+  *S_Matrix* instance resulting from the connection between the last port of `self` and the first port of `other`. The returned *S_Matrix* instance has a number of ports equal to the sum of the number of ports of `self` and those of `other` minus one.
+
+Example
+```python
+import numpy as np
+from cosimpy import *
+
+n_f = 10 #Number of frequency values 
+
+frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False)
+
+S_Mat1 = S_Matrix(np.random.uniform(size=(n_f,1,1)), frequencies)
+S_Mat2 = S_Matrix(np.repeat(np.array([[[0,1],[1,0]]]),n_f,axis=0),frequencies) #S_Mat2: straight connection from port 1 to 2
+
+S_res = S_Mat1 - S_Mat2
+
+np.isclose(S_res.S,S_Mat1.S).all()
 
 '''
 Out:
@@ -241,6 +279,7 @@ The method is used to plot the scattering parameters as a function of the freque
 
 Parameters
 
+* self : *S_Matrix*
 * parameters : *list* or *numpy ndarray* <br>
 *list* or *numpy ndarray* identifying the scattering parapeters to plot. Each element of parameters must be a string formatted as "S\<n1>-\<n2>" where \<n1> and \<n2> are the relevant port numbers
 * dB : *bool*, *optional* <br>
@@ -250,7 +289,8 @@ if `True`, the scattering parameters are interpolated along their frequency rang
 
 Returns
 
-* None
+* fig : *matplotlib.figure.Figure* <br>
+instance of *matplotlib.figure.Figure* relevant to the produced plot
 
 Example
 ```python
@@ -260,16 +300,52 @@ from cosimpy import *
 n_p = 5 #Number of ports
 n_f = 10 #Number of frequency values 
 
-frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False))
+frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False)
 
 S_Mat = S_Matrix(np.random.uniform(size=(n_f,n_p,n_p)), frequencies)
 
-S_Mat.plot(["S1-1, S1-2, S3-2"])
+fig = S_Mat.plotS(["S1-1, S1-2, S3-2"])
 ```
+
+#### `plotSPanel(self, num_nn, smooth=True)`
+
+The method is used to plot the scattering parameters in dB as a function of the frequency values over which they are defined in a multi-panel figure. Each panel il relevant to a S<sub>n,n</sub> parameter with n from one to the number of ports of `self`.
+
+Parameters
+
+* self : *S_Matrix*
+* num_nn : *int* <br>
+numbers of nearest neighbours to be plotted in each panel. For each port N, in each figure panel will be plotted the S parameters from S<sub>N,N-num_nn</sub> to S<sub>N,N+num_nn</sub>
+* smooth : *bool*, *optional* <br>
+if `True`, the scattering parameters are interpolated along their frequency range to produce smoother plots. Default is `True`
+
+Returns
+
+* fig : *matplotlib.figure.Figure* <br>
+instance of *matplotlib.figure.Figure* relevant to the produced plot
+
+Example
+```python
+import numpy as np
+from cosimpy import *
+
+n_p = 5 #Number of ports
+n_f = 10 #Number of frequency values 
+
+frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False)
+
+S_Mat = S_Matrix(np.random.uniform(size=(n_f,n_p,n_p)), frequencies)
+
+fig = S_Mat.plotSPanel(3)
+```
+
+<p align="center">
+<img src="./images/plotSPanel.png" alt="drawing" width="800"/>
+</p>
 
 #### `getZMatrix(self)`
 
-The method returns the Z matrix associated with the *S_Matrix* `self`
+it returns the Z matrix associated with the *S_Matrix* `self`
 
 Parameters
 
@@ -295,9 +371,11 @@ Returns
 
 #### `compVI(self)`
 
-The method returns the voltages and currents at the S matrix ports when 1 W power is incident to one port and the other ports are closed over their characteristic impedance. If a connection with an external network has been performed and connection data have been stored, it also returns voltages and currents at the ports of the S matrix before the last connection (*i.e* unconnected system in the figure below).
+The method returns the voltages and currents at the S matrix ports when 1 W power is incident to one port and the other ports are closed over their characteristic impedance. If a connection with an external network has been performed and connection data have been stored, it also returns voltages and currents at the ports of the unconnected S matrix (*i.e* unconnected system in the figure below).
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/compVI.png?raw=true)
+<p align="center">
+<img src="./images/compVI.png" alt="drawing" width="400"/>
+</p>
 
 Parameters
 
@@ -310,18 +388,20 @@ Returns
 * i_sup : *numpy ndarray* <br>
   N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined and N<sub>P</sub> is the number of ports of `self`. `i_sup[i,j,k]` represents the current, at a frequency equal to `self.frequencies[i]`, at the j-port when 1 W power is incident to the k-port and all the other ports are closed over their characteristic load. If the current phase is between $-\pi/2$ and $\pi/2$, the current is entering the relevant port. Otherwise, the current is exiting the relevant port
 * v0 : *numpy ndarray*, *optional* <br>
-  N<sub>f</sub> 🞩 N<sub>P,0</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>P,0</sub> is the number of ports of the S matrix before the last connection with an external network and N<sub>P</sub> is the number of ports of `self`. `v0[i,j,k]` represents the voltage, at a frequency equal to `self.frequencies[i]`, at the j-port of the S matrix before the last connection with an external network when 1 W power is incident to the k-port of `self` and all its other ports are closed over their characteristic load
+  N<sub>f</sub> 🞩 N<sub>P,0</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>P,0</sub> is the number of ports of the unconnected S matrix with an external network and N<sub>P</sub> is the number of ports of `self`. `v0[i,j,k]` represents the voltage, at a frequency equal to `self.frequencies[i]`, at the j-port of the unconnected S matrix when 1 W power is incident to the k-port of `self` and all its other ports are closed over their characteristic load
 * i0 : *numpy ndarray*, *optional* <br>
-  N<sub>f</sub> 🞩 N<sub>P,0</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>P,0</sub> is the number of ports of the S matrix before the last connection with an external network and N<sub>P</sub> is the number of ports of `self`. `i0[i,j,k]` represents the current, at a frequency equal to `self.frequencies[i]`, at the j-port of the S matrix before the last connection with an external network when 1 W power is incident to the k-port of `self` and all its other ports are closed over their characteristic load. If the current phase is between $-\pi/2$ and $\pi/2$, the current is entering the relevant port. Otherwise, the current is exiting the relevant port
+  N<sub>f</sub> 🞩 N<sub>P,0</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>P,0</sub> is the number of ports of the unconnected S matrix and N<sub>P</sub> is the number of ports of `self`. `i0[i,j,k]` represents the current, at a frequency equal to `self.frequencies[i]`, at the j-port of the unconnected S matrix when 1 W power is incident to the k-port of `self` and all its other ports are closed over their characteristic load. If the current phase is between $-\pi/2$ and $\pi/2$, the current is entering the relevant port. Otherwise, the current is exiting the relevant port
 
 #### `powerBalance(self, p_inc)`
 
 The method returns the power accepted by the system when each port of the S matrix is supplied according to the incident powers passed in the p_inc list. If a connection with an external network has been performed and connection data have been stored, it also returns the power accepted by the S matrix before the last connection (*i.e* unconnected system in the figure below). The difference of the two accepted powers reflects the losses in the connected network
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/powerBalance.png?raw=true)
+<p align="center">
+<img src="./images/powerBalance.png" alt="drawing" width="400"/>
+</p>
 
 Parameters
-
+* self : *S_Matrix*
 * p_inc : *list*, *numpy ndarray* <br>
   *list* or *numpy ndarray* with length equal to the number of ports of `self`. `p_inc[i]` is the power incident to the i-th port of `self` to be considered for the power balance computation
 
@@ -330,7 +410,7 @@ Returns
 * p_acc_1 : *numpy ndarray* <br>
   *numpy ndarray* with length equal to the number of frequencies over which `self` is defined. `p_acc_1[i]` is the power accepted by the system at a frequency equal to `self.frequencies[i]` when all the S matrix ports are supplied according to the incident powers listed in the p_inc argument
 * p_acc_2 : *numpy ndarray*, *optional* <br>
-  *numpy ndarray* with length equal to the number of frequencies over which `self` is defined. `p_acc_2[i]` is the power accepted by the system, before the last connection with external network, at a frequency equal to `self.frequencies[i]` when all the S matrix ports of `self` (*i.e.* the connected system) are supplied according to the incident powers listed in the p_inc argument
+  *numpy ndarray* with length equal to the number of frequencies over which `self` is defined. `p_acc_2[i]` is the power accepted by the system, before have been connected with external networks, at a frequency equal to `self.frequencies[i]` when all the S matrix ports of `self` (*i.e.* the connected system) are supplied according to the incident powers listed in the p_inc argument
 
 #### `healSMatrix(self, report=False, f_tol=1e-10, rdiff=None, **kwarg)`
 
@@ -356,30 +436,83 @@ Returns
     - *min_eig_val* : *numpy  ndarray*<br>
       *numpy  ndarray* with a length equal to the number of frequency values over which the S matrix is defined. For each frequency, it reports the minimum eigenvalue of the matrix defined as $II - S^HS$ where $S$ is the recomputed S matrix
 
+#### `setAsOriginal(self)`
+
+When a device is connected to external circuitries, its original S matrix and the complex powers incident to its ports, when 1 W power is incident to the new ports of the connected deveice, can be stored. These data allows to compute the power balance distingushing the power absorbed by the unconnected device and that absorbed by the external circuitry. This method set the *S_Matrix* instance as *unconnected*. As a consequence, any previously connected circuitry becomes part of the original device and are not treated separately when relevant methods are called
+
+Parameters
+* self : *S_Matrix*
+
+Returns
+
+* None
+
+#### `exportTouchstone(self, filename, version="1.1", options=None)`
+
+Method designed to export the *S_Matrix* instance in a *Touchstone* file.
+
+Parameters
+
+* self : *S_Matrix*
+* filename : *string* <br>
+*string* reporting the *Touchstone* file name
+* version : *string* or None, *optional* <br>
+*string* or `None` representing the Touchstone file version. In the preset version of the library, version can either be "1.1" or None. If "1.1" the Touchstone file is  compliant to the Touchstone® File Format Specification Rev. 1.1. If version is `None`, the file is formatted as a multiple rows text file where each row corresponds to a single frequency value followed by the associated parameters separated by space or tab characters:
+
+  f1 p11 p12 ... p1n p21 p22 ... pn1 pn2 ... pnn<br>
+  f2 ...<br>
+  .<br>
+  .<br>
+  .<br>
+
+* options : *dict* or *None*<br>
+*dict* or `None` argument reporting the options relevant to the exported file. In case it is a dictionary, it may contain the following key:
+  - format : *string*, optional <br>
+  *string* defining the format of the parameters saved in the file. The string can be equal to:
+    * 'RI' : Real and Imaginary parts
+    * 'MA' : Magnitude and phase in degrees
+    * 'DB' : Magnitude in decibel and phase in degrees
+    * 'MA_Rad' : Magnitude and phase in radians (This is not contemplated in Touchstone Rev. 1.1)
+    * 'DB_Rad' : Magnitude in decibel and phase in radians (This is not contemplated in Touchstone Rev 1.1)
+
+    Default is 'MA'
+    
+  - frequency_unit : *string*, *optional* <br>
+  *string* defining the measurement unit of the frequency values reported in the *Touchstone* file. It can be equal to 'Hz', 'kHz, 'MHz' or 'GHz'. Default is 'GHz'
+
+  - parameter : *string*, *optional*<br>
+  *string* defining the parameter type reported in the file. It can be equal to 'S', 'Z', 'Y'. Default is 'S'<br>
+
+  If `None`, all the default values reported above are considered as exporting options
+
+
+Returns
+
+* *None*
+
 #### `_singlePortConnSMatrix(self, networks, comp_Pinc=False)`
 
-The method performs the cascade connection between `self` and the *S_Matrix* instances contained in `networks` *list*.
+The method performs the cascade connection between `self` and the *S_Matrix* instances contained in `networks` *list*. This method is not meant to be used directly but it is called by the `singlePortConnRFcoil` method of *RF_Coil* class. The latter method should be used by the user.
 
 Parameters
 
 * self : *S_Matrix*
 * networks : *list* <br>
 *list*, with length equal to the number of ports of `self`, either containing `None` values or *S_Matrix* instances defined over the same frequency values of `self`. If the n-th element of `networks` is `None`, the n-th port of `self` is not connected to any other network in the returned *S_Matrix*. If the n-th element of `networks` is an N-ports *S_Matrix*, its first port must share the same impedance of the n-th port of `self` and the two ports are connected together. In the returned *S_Matrix*, the n-th port of `self` is therefore expanded into (N-ports - 1) ports. The example proposed in the image below should clarify the workflow
-
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/singlePortConnSMatrix.png?raw=true)
-
 * comp_Pinc : *bool*, *optional* <br>
   if `True` the method returns the magnitude and 'phase' of the incident powers across the ports of `self` when each port of the returned S matrix is supplied with 1 W of incident power and all its other ports are closed on characteristic loads. Default is `False`
+
+![image](./images/singlePortConnSMatrix.png)
 
 Returns
 
 * S_res : *S_Matrix* <br>
   The *S_Matrix* which results from the connection. The *S_Matrix* is defined over the same frequency values of `self` and has a number of ports equal to N<sub>P</sub> - N<sub>T</sub> + &sum;<sub>i=1</sub><sup>N<sub>T</sub></sup>(N<sub>p,i</sub> - 1) where N<sub>P</sub> is the number of ports of `self`, N<sub>T</sub> is the number of *S_Matrix* instances in `networks` and N<sub>p,i</sub> is the number of ports of the i-th *S_Matrix* of `networks`. The n-th port impedance of S_res is equal to the impedance of the relevant port of `self` if it derives from a `None` element of `networks`. Otherwise, it is equal to the impedance of the relevant port of the *S_Matrix* of `networks` from which the port derives
 * p_incM : *numpy ndarray*, *optional* <br>
-  N<sub>f</sub> 🞩 N<sub>Pout</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>Pout</sub> is the number of ports of the returned *S_Matrix* and N<sub>P</sub> is the number of ports of `self`. PincM[i,j,k] represents the magnitude of the incident power at the k-port of `self` when the j-port of the output *S_Matrix* is supplied with 1 W incident power at a frequency equal to `self.frequencies[i]`
+  N<sub>f</sub> 🞩 N<sub>Pout</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>Pout</sub> is the number of ports of the returned *S_Matrix* and N<sub>P</sub> is the number of ports of `self`. `PincM[i,j,k]` represents the magnitude of the incident power at the k-port of `self` when the j-port of the output *S_Matrix* is supplied with 1 W incident power at a frequency equal to `self.frequencies[i]`
 * phaseM : *numpy ndarray*, *optional* <br>
   N<sub>f</sub> 🞩 N<sub>Pout</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which `self` is defined, N<sub>Pout</sub> is the number of ports of the returned *S_Matrix* and N<sub>P</sub> is the number of ports of `self`. 
-  phaseM[i,j,k] represents the 'phase' of the incident power at the k-port of `self` when the j-port of the output *S_Matrix* is supplied with 1 W incident power at a frequency equal to `self.frequencies[i]`
+  `phaseM[i,j,k]` represents the 'phase' of the incident power at the k-port of `self` when the j-port of the output *S_Matrix* is supplied with 1 W incident power at a frequency equal to `self.frequencies[i]`
 
 Example
 ```python
@@ -424,7 +557,7 @@ Out:
 
 #### `_fullPortsConnSMatrix(self, other, comp_Pinc=False)`
 
-The method performs the cascade connection between `self` and `other` *S_Matrix* instances.
+The method performs the cascade connection between `self` and `other` *S_Matrix* instances. This method is not meant to be used directly but it is called by the `fullPortsConnRFcoil` method of *RF_Coil* class. The latter method should be used by the user.
 
 Parameters
 
@@ -501,6 +634,27 @@ Out:
 '''
 ```
 
+#### `_sMatrixConnectPorts(self, port_pairs, sMats)`
+
+The method returns an *S_Matrix* instance that, if connected to the `self` *S_Matrix*, results in a *S_Matrix* instance where the port pairs listed in `port_pairs` aurgument are connected together through the *S_Matrix* instances listed in `sMats`. This method is not meant to be used directly but it is called by the `connectPorts` method of *RF_Coil* class. The latter method should be used by the user.
+
+Parameters
+
+* self : *S_Matrix*
+* port_pairs : *list*, *numpy.ndarray* <br>
+N<sub>PP</sub> 🞩 2 *list* or *numpy.ndarray* listing the port pairs that have to be connected together through the N<sub>PP</sub> *S_Matrix* instances listed in `sMats`
+* sMats : *list*, *numpy.ndarray* <br>
+N<sub>PP</sub> *list* or *numpy.ndarray* listing the *S_Matrix* instances used to connect together the port pairs listed in `port_pairs`. Each *S_Matrix* instance has to be defined over the same frequency values over which the `self` *S_Matrix* instance is defined
+
+<p align="center">
+<img src="./images/_sMatrixConnectPorts.png" alt="drawing" width="500"/>
+</p>
+
+Returns
+
+* s_load : *S_Matrix* <br>
+*S_Matrix* instance with a number of ports equal to 2(N<sub>P</sub>-N<sub>PP</sub>), where N<sub>P</sub> is the number of ports of `self` and N<sub>PP</sub> is the number of port pairs that have to be connected together through the *S_Matrix* instances listed in `sMats`. 
+
 #### `__resSMatrix(self, other)`
 
 Private method used to compute the *S_Matrix* instance resulting from the connection of the N<sub>P</sub> ports of `self` with the first N<sub>P</sub> ports of `other`.
@@ -550,12 +704,13 @@ Returns
 * idx : *int* <br>
 Index of of `self.frequencies` corresponding to the frequency `freq`. In case `freq` is not in `self.frequencies`, the lower index of the nearest element of `self.frequencies` to `freq` is returned
 
-#### `fromZtoS(Z, freqs, z0 = 50)`
+#### `fromZtoS(cls, Z, freqs, z0 = 50)`
 
-*static method* used to return an *S_Matrix* starting from an impedance matrix defined over the frequency values listed in `freqs`.
+*class method* used to return an *S_Matrix* starting from an impedance matrix defined over the frequency values listed in `freqs`.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * Z : *numpy ndarray* <br>
 N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 N<sub>P</sub> *numpy ndarray* of impedance parameters. N<sub>f</sub> is the number of frequency values over which the impedance parameters are defined. N<sub>P</sub> is the number of ports
 * freqs : *list*, *numpy ndarray* <br>
@@ -568,12 +723,13 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 *S_Matrix* obtained from the conversion of the impedance parameters and defined over the frequency values listed in `freqs`. The port impedances of the returned *S_Matrix* are given by the relevant method parameter
 
-#### `fromYtoS(Z, freqs, y0 = 0.02)`
+#### `fromYtoS(cls, Z, freqs, y0 = 0.02)`
 
-*static method* used to return an *S_Matrix* starting from an admittance matrix defined over the frequency values listed in `freqs`.
+*class method* used to return an *S_Matrix* starting from an admittance matrix defined over the frequency values listed in `freqs`.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * Z : *numpy ndarray* <br>
 N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 N<sub>P</sub> *numpy ndarray* of admittance parameters. N<sub>f</sub> is the number of frequency values over which the admittance parameters are defined. N<sub>P</sub> is the number of ports
 * freqs : *list*, *numpy ndarray* <br>
@@ -586,44 +742,97 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 *S_Matrix* obtained from the conversion of the admittance parameters and defined over the frequency values listed in `freqs`. The port impedances of the returned *S_Matrix* are obtained from the port admittances given by the relevant method parameter
 
-#### `importTouchstone(filename, fmt='RI', freqUnit='MHz', param='S', fix=False, n_f=None, **kwarg)`
+#### `importTouchstone(cls, filename, version="1.1", options=None, **kwarg)`
 
-*static method* used to return an *S_Matrix* importing the scattering parameters from a *Touchstone* file. Independently of the number of ports, the method assumes the S parameters are given according to a row-wise order: N11, N12, ..., N1n, N21, N22...
+*class method* used to return an *S_Matrix* importing the scattering parameters from a *Touchstone* file.
 
 Parameters
 
+* cls : *S_Matrix* class
 * filename : *string* <br>
-*string* reporting the *touchstone* file name
-* fmt : *string*, *optional* <br>
-*string* defining the format of the scattering parameters reported in the *touchstone* file. The string can be equal to:
-  * 'RI' : Real and Imaginary parts
-  * 'MA_Deg' : Magnitude and phase in degrees
-  * 'DB_Deg' : Magnitude in decibel and phase in degrees
-  * 'MA_Rad' : Magnitude and phase in radians
-  * 'DB_Rad' : Magnitude in decibel and phase in radians<br>
+*string* reporting the *Touchstone* file name
+* version : *string* or *None*, *optional* <br>
+*string* or `None` representing the Touchstone file version. In the preset version of the library, version can either be "1.1" or `None`. If "1.1" the Touchstone file has to be compliant with the Touchstone® File Format Specification Rev. 1.1. If version is `None`, the file to be imported has to be formatted as a multiple rows text file where each row corresponds to a single frequency value followed by the associated parameters separated by space or tab characters:
+
+  f1 p11 p12 ... p1n p21 p22 ... pn1 pn2 ... pnn<br>
+  f2 ...<br>
+  .<br>
+  .<br>
+  .<br>
+Default is "1.1"
+* options : *dict* or *None*, *optional*<br>
+This argument is not considered if version is different from `None`. Otherwise, it has to be a dictionary with the following keys:
+  - format : *string* <br>
+  *string* defining the format of the parameters saved in the file. The string can be equal to:
+    * 'RI' : Real and Imaginary parts
+    * 'MA' : Magnitude and phase in degrees
+    * 'DB' : Magnitude in decibel and phase in degrees
+    * 'MA_Rad' : Magnitude and phase in radians
+    * 'DB_Rad' : Magnitude in decibel and phase in radians<br>
   
-  Default is 'RI'
-  
-* freqUnit : *string*, *optional*<br>
-*string* defining the measurement unit of the frequency values reported in the *touchstone* file. It can be equal to 'Hz', 'KHz, 'MHz' or 'GHz'.  Default is 'MHz'
-* param : *string*, *optional*<br>
-*string* defining the parameter type reported in the *Touchstone* file. It can be equal to 'S', 'Z, 'Y'.  Default is 'S'
-* fix : *bool*, *optional* <br>
-the method expects a *Touchstone* file where each row corresponds to a different frequency value. If the *Touchstone* file is not formatted according to this rule, setting this flag as `True` makes the method trying to 'fix' the *Touchstone* file. If `True` the method returns a new *Touchstone* file in the same folder of the original one and named as 'filename_fixed.*'. Default is `False`
-* n_f : *int*, *optional* <br>
-number of frequency values over which the scattering parameters reported in the *Touchstone* file are defined. This parameter is mandatory if `fix=True` otherwise it can be `None` (default value)
+  - frequency_unit : *string*<br>
+  *string* defining the measurement unit of the frequency values reported in the *Touchstone* file. It can be equal to 'Hz', 'kHz, 'MHz' or 'GHz'.
+
+  - parameter : *string*<br>
+  *string* defining the parameter type reported in the file. It can be equal to 'S', 'Z', 'Y'.
+
+  - number_of_ports : *int* <br>
+  *int* defining the number of ports saved in the file.
+
+  - port_references : *int*, *float*, *list*, *numpy ndarray* <br>
+  port impedances, if "parameter" key is equal to 'S' or 'Z', port admittance if "parameter" key is equal to 'Y'. If *int* or *float*, all the ports are assumed to share the same port reference. If *list* or *numpy ndarray*, its length must be equal to the number of ports saved in the file.
+
+  - comments : *list*, *numpy ndarray*, *optional* <br>
+  list containing the characters identifying the comment lines in the file. Default is ['#', '!']
+
+  Default is `None`
 
 Returns
 
 * S_Matrix : *S_Matrix* <br>
 *S_Matrix* obtained from the *Touchstone* file
 
-#### `sMatrixRCseries(Rvalue, Cvalue, freqs, z0=50)`
+#### `sMatrixShort(cls, freqs, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 1-port Resistance-Capacitance series circuit.
+*class method* used to return an *S_Matrix* of a 1-port short circuit.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
+* freqs : *list*, *numpy ndarray*<br>
+*list*, *numpy ndarray* reporting the frequency values, in hertz, over which the returned *S_Matrix* is defined
+* z0 : *float*, *optional* <br>
+The impedance, in ohm, of the port of the returned  *S_Matrix*. Default is 50 ohm
+
+Returns
+
+* S_Matrix : *S_Matrix* <br>
+1-port *S_Matrix*, defined over the frequency values passed as method parameter, of a short circuit. The port impedance is specified as method parameter
+
+#### `sMatrixOpen(cls, freqs, z0=50)`
+
+*class method* used to return an *S_Matrix* of a 1-port open circuit.
+
+Parameters
+
+* cls : *S_Matrix* class <br>
+* freqs : *list*, *numpy ndarray*<br>
+*list*, *numpy ndarray* reporting the frequency values, in hertz, over which the returned *S_Matrix* is defined
+* z0 : *float*, *optional* <br>
+The impedance, in ohm, of the port of the returned  *S_Matrix*. Default is 50 ohm
+
+Returns
+
+* S_Matrix : *S_Matrix* <br>
+1-port *S_Matrix*, defined over the frequency values passed as method parameter, of an open circuit. The port impedance is specified as method parameter
+
+#### `sMatrixRCseries(cls, Rvalue, Cvalue, freqs, z0=50)`
+
+*class method* used to return an *S_Matrix* of a 1-port Resistance-Capacitance series circuit.
+
+Parameters
+
+* cls : *S_Matrix* class <br>
 * Rvalue : *float* <br>
 The resistance value in ohm
 * Cvalue : *float* <br>
@@ -638,12 +847,13 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 1-port *S_Matrix*, defined over the frequency values passed as method parameter, of a Resistance-Capacitance series. The port impedance is specified as method parameter
 
-#### `sMatrixRLseries(Rvalue, Lvalue, freqs, z0=50)`
+#### `sMatrixRLseries(cls, Rvalue, Lvalue, freqs, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 1-port Resistance-Inductance series circuit.
+*class method* used to return an *S_Matrix* of a 1-port Resistance-Inductance series circuit.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * Rvalue : *float* <br>
 The resistance value in ohm
 * Lvalue : *float* <br>
@@ -658,12 +868,13 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 1-port *S_Matrix*, defined over the frequency values passed as method parameter, of a Resistance-Inductance series. The port impedance is specified as method parameter
 
-#### `sMatrixRCparallel(Rvalue, Cvalue, freqs, z0=50)`
+#### `sMatrixRCparallel(cls, Rvalue, Cvalue, freqs, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 1-port Resistance-Capacitance parallel circuit.
+*class method* used to return an *S_Matrix* of a 1-port Resistance-Capacitance parallel circuit.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * Rvalue : *float* <br>
 The resistance value in ohm
 * Cvalue : *float* <br>
@@ -678,12 +889,13 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 1-port *S_Matrix*, defined over the frequency values passed as method parameter, of a Resistance-Capacitance parallel. The port impedance is specified as method parameter
 
-#### `sMatrixRLparallel(Rvalue, Lvalue, freqs, z0=50)`
+#### `sMatrixRLparallel(cls, Rvalue, Lvalue, freqs, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 1-port Resistance-Inductance parallel circuit.
+*class method* used to return an *S_Matrix* of a 1-port Resistance-Inductance parallel circuit.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * Rvalue : *float* <br>
 The resistance value in ohm
 * Lvalue : *float* <br>
@@ -698,56 +910,63 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 1-port *S_Matrix*, defined over the frequency values passed as method parameter, of a Resistance-Inductance parallel. The port impedance is specified as method parameter
 
-#### `sMatrixTnetwork(SL_1, SL_2, ST, z0=50)`
+#### `sMatrixTnetwork(cls, SL_1, SL_2, ST, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 2-port T-network.
+*class method* used to return an *S_Matrix* of a 2-port T-network.
 
 Parameters
 
-* SL_1 : *S_Matrix* <br>
-The 1-port S_Matrix of the longitudinal parameter of the T-network towards the first port
-* SL_2 : *S_Matrix* <br>
-The 1-port S_Matrix of the longitudinal parameter of the T-network towards the second port
+* cls : *S_Matrix* class <br>
+* SL_1 : *S_Matrix*, *None* <br>
+The 1-port S_Matrix of the longitudinal parameter of the T-network towards the first port. If `None`, a short circuit will be considered
+* SL_2 : *S_Matrix*, *None* <br>
+The 1-port S_Matrix of the longitudinal parameter of the T-network towards the second port. If `None`, a short circuit will be considered
 * ST : *S_Matrix* <br>
 The 1-port S_Matrix of the transversal parameter of the T-network
 * z0 : *int*, *float*, *list* or *numpy ndarray*, *optional*<br>
-port impedances in ohm. These can be given as a N<sub>P</sub> *list* or *numpy ndarray*. If all the ports share the same impedances, an *int* or *float* value can be passed as parameter. Default is 50 ohm
+port impedances in ohm. These can be given as a 2-element *list* or *numpy ndarray*. If all the ports share the same impedances, an *int* or *float* value can be passed as parameter. Default is 50 ohm
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/sMatrixTnetwork.png?raw=true)
+<p align="center">
+<img src="./images/sMatrixTnetwork.png" alt="drawing" width="400"/>
+</p>
 
 Returns
 
 * S_Matrix : *S_Matrix* <br>
 2-port *S_Matrix*, of the T-network defined over the same frequency values over which SL_1, SL_2 and ST are defined. The impedances of the two ports are specified by the relevant method parameter
 
-#### `sMatrixPInetwork(ST_1, ST_2, SL, z0=50)`
+#### `sMatrixPInetwork(cls, ST_1, ST_2, SL, z0=50)`
 
-*static method* used to return an *S_Matrix* of a 2-port PI-network.
+*class method* used to return an *S_Matrix* of a 2-port PI-network.
 
 Parameters
 
-* ST_1 : *S_Matrix* <br>
-The 1-port S_Matrix of the transversal parameter of the PI-network towards the first port
-* ST_2 : *S_Matrix* <br>
-The 1-port S_Matrix of the transversal parameter of the PI-network towards the second port
+* cls : *S_Matrix* class <br>
+* ST_1 : *S_Matrix*, *None* <br>
+The 1-port S_Matrix of the transversal parameter of the PI-network towards the first port. If `None`, an open circuit will be considered
+* ST_2 : *S_Matrix*, *None* <br>
+The 1-port S_Matrix of the transversal parameter of the PI-network towards the second port. If `None`, an open circuit will be considered
 * SL : *S_Matrix* <br>
 The 1-port S_Matrix of the longitudinal parameter of the PI-network
 * z0 : *int*, *float*, *list* or *numpy ndarray*, *optional*<br>
-port impedances. These can be given as a N<sub>P</sub> *list* or *numpy ndarray*. If all the ports share the same impedances, an *int* or *float* value can be passed as parameter. Default is 50 ohm
+port impedances. These can be given as a 2-element *list* or *numpy ndarray*. If all the ports share the same impedances, an *int* or *float* value can be passed as parameter. Default is 50 ohm
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/sMatrixPInetwork.png?raw=true)
+<p align="center">
+<img src="./images/sMatrixPInetwork.png" alt="drawing" width="400"/>
+</p>
 
 Returns
 
 * S_Matrix : *S_Matrix* <br>
 2-port *S_Matrix*, of the PI-network defined over the same frequency values over which ST_1, ST_2 and SL are defined. The impedances of the two ports are specified by the relevant method parameter
 
-#### `sMatrixTrLine(l, freqs, z0_line=50, c_f = 1, alpha=0, z0=50)`
+#### `sMatrixTrLine(cls, l, freqs, z0_line=50, c_f = 1, alpha=0, z0=50)`
 
-*static method* used to return an *S_Matrix* of a low-losses transmission line.
+*class method* used to return an *S_Matrix* of a low-losses transmission line.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
 * l : *float* <br>
 length, in meters, of the transmission line
 * freqs : *list*, *numpy ndarray*<br>
@@ -766,12 +985,55 @@ Returns
 * S_Matrix : *S_Matrix* <br>
 2-port *S_Matrix*, of the transmission line defined over the frequency values given as method parameter. The impedances of the two ports are equal to the characteristic impedance of the transmission line given as method parameter
 
-#### `__movePort(Smat, idx0, idx1)`
+#### `sMatrixDoubleY(cls,freqs, z0_1stPort=50)`
 
-private *static method* used to return an *S_Matrix* where the `Smat` port at index `idx0` is exchanged with the port at index `idx1`.
+*class method* used to return an *S_Matrix* of a 3-port Y-like network. All the network ports shared the same port impedance.
 
 Parameters
 
+* cls : *S_Matrix* class <br>
+* freqs : *list*, *numpy ndarray*<br>
+*list*, *numpy ndarray* reporting the frequency values, in hertz, over which the returned *S_Matrix* is defined
+* z0 : *int*, *float*, *optional*<br>
+port impoedances. Default is 50 ohm
+
+<p align="center">
+<img src="./images/DuplicateY.png" alt="drawing" width="400"/>
+</p>
+
+Returns
+
+* S_Matrix : *S_Matrix* <br>
+3-port *S_Matrix*, of the Y-like network defined over the frequency values listed in freqs. The impedances of the three ports are equal to those specified by the relevan method parameter
+
+#### `sMatrixDoubleE(cls,freqs, z0_1stPort=50)`
+
+*class method* used to return an *S_Matrix* of a 3-port E-like network. All the network ports shared the same port impedance.
+
+Parameters
+
+* cls : *S_Matrix* class <br>
+* freqs : *list*, *numpy ndarray*<br>
+*list*, *numpy ndarray* reporting the frequency values, in hertz, over which the returned *S_Matrix* is defined
+* z0 : *int*, *float*, *optional*<br>
+port impoedances. Default is 50 ohm
+
+<p align="center">
+<img src="./images/DuplicateE.png" alt="drawing" width="400"/>
+</p>
+
+Returns
+
+* S_Matrix : *S_Matrix* <br>
+3-port *S_Matrix*, of the E-like network defined over the frequency values listed in freqs. The impedances of the three ports are equal to those specified by the relevan method parameter
+
+#### `__movePort(cls, Smat, idx0, idx1)`
+
+private *class method* used to return an *S_Matrix* where the `Smat` port at index `idx0` is exchanged with the port at index `idx1`.
+
+Parameters
+
+* cls : *S_Matrix* class <br>
 * Smat : *S_Matrix* <br>
 * idx0 : *int*<br>
 start point index. It can be included in the range 0 to (N<sub>P</sub>-1) where N<sub>P</sub> is the number of ports of `Smat`. The index can be also included in the range -N<sub>P</sub> to -1. In the last case `idx0 += N_P`
@@ -805,7 +1067,7 @@ number of frequency values over which the electric and magnetic flux density fie
 * `EM_Field.nPorts` : *int* <br>
 number of ports associated with the electric and magnetic flux density fields (N<sub>P</sub>)
 * `EM_Field.properties` : *dict* <br>
-*dictionary* which include additional properties related to the electric and magnetic flux density fields. These can be, for example, sample electric permittivity, electrical conductivity. Each additional property has to be defined over the same spatial points over which the electric and magnetic flux density fields are defined and must be represented by a *real* value.
+*dictionary* which include additional properties related to the points on which the electric and magnetic flux density fields are defined. These can be, for example, the electric permittivity and electrical conductivity. Refer to the `EM_Field.__init__` method for further details about the way this dictionary has to be defined.
 
 ### Methods
 
@@ -820,11 +1082,15 @@ N<sub>f</sub> *list* or *numpy ndarray* representing the frequency values, in he
 * nPoints : *list* or *numpy ndarray* <br>
 *list* or *numpy ndarray* with a length equal to three reporting the number of spatial points over which the electric and magnetic flux density fields are defined: [N<sub>x</sub>, N<sub>y</sub>, N<sub>z</sub>]
 * b_field : *numpy ndarray*, *optional* <br>
-N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 3 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the magnetic flux density field, expressed in tesla, is defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the magnetic flux density field is defined. `b_field[i,k,j,n]` represents the rms of the `j` component of the magnetic flux density field at the frequency identified by the index `i`, when the port `k` is supplied with 1 W incident power in the point identified by index `n`. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system. It can be `None` (default value) if the magnetic flux density field is not defined.
+N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 3 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the magnetic flux density field, expressed in tesla, is defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the magnetic flux density field is defined. `b_field[i,k,j,n]` represents the rms of the `j` component of the magnetic flux density field at the frequency identified by the index `i`, when the port `k` is supplied with 1 W incident power in the point identified by index `n`. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system. It can be `None` (default value) if the magnetic flux density field is not defined
 * e_field : *numpy ndarray*, *optional* <br>
-N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 3 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the electric field, expressed in volts per meter, is defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the electric field is defined. `EM_Field.e_field[i,k,j,n]` represents the rms of the `j` component of the electric field at the frequency identified by the index `i`, when the port `k` is supplied with 1 W incident power in the point identified by index `n`. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster)  considering a Cartesian coordinate system. It can be `None` (default value) if the electric field is not defined.
-* **kwargs : *list*, *numpy ndarray*, *optional* <br>
-additional properties defined over the same N<sub>N</sub> spatial points over which the electric and magnetic flux density fields are defined. They can be *list* or *numpy ndarray* with a length equal to N<sub>N</sub>
+N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 3 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the electric field, expressed in volts per meter, is defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the electric field is defined. `EM_Field.e_field[i,k,j,n]` represents the rms of the `j` component of the electric field at the frequency identified by the index `i`, when the port `k` is supplied with 1 W incident power in the point identified by index `n`. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster)  considering a Cartesian coordinate system. It can be `None` (default value) if the electric field is not defined
+* props : *dict*, *optional* <br>
+additional properties defined over the same N<sub>N</sub> spatial points over which the electric and magnetic flux density fields are defined. The `props` dictionary has to be composed in the following way:
+  - A `idxs` key has to be present. `props['idxs']` is a N<sub>N</sub> *list* or *numpy ndarray* of integer numbers representing the indeces of the specific points. The indices have to start from zero and no integer numbers have to be skipped from zero to the maximum index value. The values in the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system.
+  - Any other key has to refer to a *list* or *numpy ndarray* with a legth equal to the maximum index contained in `props['idxs']` plus one. The property `props['prop_1'][idx]` is the 'prop_1' property relevant to all the spatial points identified by an index equal to idx in `props['idxs']`
+
+  Default is *{}*
 
 Returns
 
@@ -856,7 +1122,7 @@ Out:
 
     Number of frequency values = 10
     Number of ports = 5
-    Number of point (nx, ny, nz) = 3, 4, 5
+    Number of points (nx, ny, nz) = 3, 4, 5
 
     E field not defined
 
@@ -878,6 +1144,120 @@ Returns
 * string : *string* <br>
 The string identifies the class of the instance. It reports the number of frequency values, the number of ports and the number of spatial points over which the EM field is defined
 
+#### `__getitem__(self, key)`
+
+Indexing method for *EM_Field* instances. Indices are interpreted as frequency values.
+
+Parameters
+
+* self : *EM_Field*
+* key : *tuple*, *list*, *numpy ndarray*, *int*, *float*, *slice* <br>
+frequency values used to index the `self` *EM_Field*
+
+Returns
+
+* EM_Field : *EM_Field*
+
+Example
+```python
+import numpy as np
+from cosimpy import *
+
+n_p = 5 #Number of ports
+n_f = 10 #Number of frequency values 
+n_points = [10,10,10] #Number of points
+
+frequencies = np.linspace(50e6, 150e6, n_f, endpoint=False)
+
+e_field = np.random.random(size=(n_f,n_p,3,np.prod(n_points))) + 1j*np.random.random(size=(n_f,n_p,3,np.prod(n_points)))
+b_field = None
+
+em_field = EM_Field(frequencies, n_points, b_field, e_field)
+
+em_field.frequencies
+
+'''
+Out:
+
+    array([5.0e+07, 6.0e+07, 7.0e+07, 8.0e+07, 9.0e+07, 1.0e+08, 1.1e+08,
+       1.2e+08, 1.3e+08, 1.4e+08])
+'''
+
+em_field[90e6:].frequencies
+
+'''
+Out:
+
+    array([9.0e+07, 1.0e+08, 1.1e+08, 1.2e+08, 1.3e+08, 1.4e+08])
+'''
+
+em_field[90e6:130e6].frequencies
+
+'''
+Out:
+
+    array([9.0e+07, 1.0e+08, 1.1e+08, 1.2e+08])
+'''
+em_field[95e6].frequencies
+
+'''
+Out:
+
+'WARNING: 9.500000e+07 Hz is not contained in the frequencies list. 9.000000e+07 Hz is returned instead'
+    array([90000000.])
+
+'''
+```
+
+
+#### `getProperty(self, prop_key)`
+
+The method returns the `self.properties[prop_key]` distribution in the voxels where the EM field is defined.
+
+Parameters
+
+* self : *EM_Field* <br>
+* prop_key : *string*, <br>
+*string* matching the key inside the `self.properties` dictionary and referring to the property that is wanted to be extracted
+
+Returns
+
+* property : *numpy ndarray* <br>
+1D *numpy ndarray* containing the value of the requested property in each voxel. The values in the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system.
+
+
+#### `addProperty(self, prop_key, prop_value)`
+
+Method to be used to add a property to the `self.properties` dictionary.
+
+Parameters
+
+* self : *EM_Field* <br>
+* prop_key : *string* <br>
+*string* identifying the property name
+* prop_value : *list*, *numpy ndarray* <br>
+*list* or *numpy ndarray* relevant to the property that is wanted to be added to the `self.properties` dictionary of the EM_Field instance. The length of the array has to follow the rules specified for the `self.properties` dictionary keys (see `__init__` method) 
+
+Returns
+
+* None
+
+
+#### `maskEMField(self, idx)`
+
+The method can be used to set to NaN the EM field values in the voxels where the `properties[""idxs"]` is equal to `idx`
+
+Parameters
+
+* self : *EM_Field* <br>
+* idx : *int* <br>
+integer value representing the index where the EM field values are wanted to be NaN. Its value refers to the index values declared in the `self.properties` dictionary
+
+Returns
+
+* None
+
+
 #### `compSensitivities(self)`
 
 If the magnetic flux density field is defined, the method returns the complex B<sub>1</sub><sup>+</sup> and B<sub>1</sub><sup>-</sup> values.
@@ -889,19 +1269,18 @@ Parameters
 Returns
 
 * sens : *numpy ndarray* <br>
-N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 2 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the sensitivity, expressed in tesla, are defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the sensitivities are defined. `sens[i,k,j,n]` represents the B<sub>1</sub><sup>+</sup> (if `j` is equal to 0) or B<sub>1</sub><sup>-</sup> (if `j` is equal to 1) complex value at the frequency identified by the index `i`, generated by 1 W incident power at port `k` in the point identified by index `n`. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system
+N<sub>f</sub> 🞩 N<sub>P</sub> 🞩 2 🞩 N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the sensitivity, expressed in tesla, are defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the sensitivities are defined. `sens[i,k,j,n]` represents the B<sub>1</sub><sup>+</sup> (if j is equal to 0) or B<sub>1</sub><sup>-</sup> (if j is equal to 1) complex value at the frequency identified by the index i, generated by 1 W incident power at port k in the point identified by index n. The values along the last axis of the array follow a fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system
 
-#### `compPowDens(self, elCond=None, p_inc=None)`
+#### `compPowDens(self, elCond_key, p_inc=None)`
 
 If the electric field is defined, the method returns the power density in W/m<sup>3</sup>.
 
 Parameters
 
 * self : *EM_Field*
-* elCond : *list*, *numpy ndarray*, *optional*
-*list* or *numpy ndarray* reporting the electrical conductivity associated with the 
-N<sub>N</sub> points over which the electric field is defined. If `None`, the method looks for the homonym property defined among the **kwargs of the class. Default is `None`
-* p_inc : *list*, *numpy ndarray*, *optional*
+* elCond_key : *string*<br>
+*string* of the key in the `self.properties` dictionary associated with the electrical conductivity
+* p_inc : *list*, *numpy ndarray*, *optional*<br>
 *list* or *numpy ndarray* with a length equal to the number of ports of the device. `p_inc[i]` is the power incident to the i-th port considered for the power density computation. Default is `None`
 
 Returns
@@ -909,19 +1288,18 @@ Returns
 * powDens : *numpy ndarray* <br>
 if p_inc is `None`: N<sub>f</sub> 🞩 N<sub>P</sub> x N<sub>N</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the power density, expressed in W/m<sup>3</sup>, is defined. N<sub>P</sub> is the number of ports of the device and N<sub>N</sub> is the number of spatial points over which the power density is defined. `powDens[i,k,n]` represents the power density at the frequency identified by the index i, generated by 1 W incident power at port k with all the other ports closed over their characteristic impedance, in the point identified by index n. The values along the last axis of the array follow a Fortran-like index ordering (first index changing faster) considering a Cartesian coordinate system. If p_inc is not `None`: N<sub>f</sub> x N<sub>N</sub> *numpy ndarray* where the power density is computed in the N<sub>N</sub> spatial points at the N<sub>f</sub> frequency values when the device is supplied according to the p_inc list passed as argument to the method
 
-#### `compDepPow(self, voxVols, elCond=None, p_inc=None)`
+#### `compDepPow(self, voxVols, elCond_key, p_inc=None)`
 
 If the electric field is defined, the method returns the power, in watt, deposited in the voxels over which the electric field is defined
 
 Parameters
 
 * self : *EM_Field*
-* voxVols : *int*, *float*
+* voxVols : *int*, *float*<br>
 volume, in m<sup>3</sup>, of each voxel over which the electric field has been defined
-* elCond : *list*, *numpy ndarray*, *optional*
-*list* or *numpy ndarray* reporting the electrical conductivity associated with the 
-N<sub>N</sub> points over which the electric field is defined. If `None`, the method looks for the homonym property defined among the **kwargs of the class. Default is `None`
-* p_inc : *list*, *numpy ndarray*, *optional*
+* elCond_key : *string*<br>
+*string* of the key in the `self.properties` dictionary associated with the electrical conductivity
+* p_inc : *list*, *numpy ndarray*, *optional*<br>
 *list* or *numpy ndarray* with a length equal to the number of ports of the device. p_inc[i] is the power incident to the i-th port considered for the power density computation. Default is `None`
 
 Returns
@@ -929,11 +1307,113 @@ Returns
 * depPow : *numpy ndarray* <br>
 if p_inc is `None`: N<sub>f</sub> 🞩 N<sub>P</sub> *numpy ndarray* where N<sub>f</sub> is the number of frequency values over which the deposited power, expressed in watt, is defined and N<sub>P</sub> is the number of ports of the device. `depPow[i,k]` represents the deposited power at the frequency identified by the index i, generated by 1 W incident power at port k with all the other ports closed over their characteristic impedance. If p_inc is not `None`: N<sub>f</sub> *numpy ndarray* where the deposited power is computed at the N<sub>f</sub> frequency values when the device is supplied according to the p_inc list passed as argument to the method
 
-#### `plotB(self, comp, freq, port, plane, sliceIdx, vmin=None, vmax=None)`
+
+#### `compQMatrix(self, point, freq, z0_ports, elCond_key=None)`
+
+If the electric field is defined, the method returns the Q matrix referred to the specified spatial point.
+
+<center>PD = V<sup>+<sup>H</sup></sup> Q V<sup>+</sup></center>
+
+where PD is the power density in the specified spatial point (W/m<sup>3)</sup>, V<sup>+</sup> is the vector of the voltages incident to the device ports and H is conjugate transpose.
+
+Parameters
+
+* self : *EM_Field*
+* point : *list*, *numpy ndarray* <br>
+three element *list* or *numpy ndarray* used to specify the spatial position where the Q matrix points
+* freq : *int*, *float* <br>
+frequency value at which the Q matrix is evaluated. The value has to be included in the `self.frequencies` array
+* z0_ports *list*, *numpy ndarray*, *int*, *float*, *optional* <br>
+port impedances in ohm. These can be given as a *list* or *numpy ndarray* with length equal to the number of ports of the device. If all the ports share the same impedances, a *float* or *int* value can be passed as parameter. The format is compatible with that of the *S_Matrix* property `z0`. Default is 50 ohm
+* elCond_key : *string*<br>
+*string* of the key in the `self.properties` dictionary associated with the electrical conductivity. If `None`, the Q matrix is reported for unit conductivity. Default is `None`
+
+Returns
+
+* q_matrix : *numpy ndarray* <br>
+N<sub>P</sub> 🞩 N<sub>P</sub> *numpy ndarray*, being N<sub>P</sub> the number of ports of the device, representative of the Q matrix computed in the specified point. If the "elCond" argument is `None` and no "elCond" property is found among the **kwargs of the class, the Q matrix is relevant to 1 S/m electrical conductivity
+
+
+#### `plotProperty(self, prop_key, plane, sliceIdx, vmin=None, vmax=None)`
 
 Method for plotting the magnetic flux density field over a specific slice
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/plotB.png?raw=true)
+<p align="center">
+<img src="./images/plotProperty.png" alt="drawing" width="400"/>
+</p>
+
+Parameters
+
+* self : *EM_Field* <br>
+* prop_key : *string*, <br>
+*string* matching the key inside the `self.properties` dictionary and referring to the property that is wanted to be extracted
+* plane : *string* <br>
+slice to be plotted. It can take the following values:
+  * 'xy' : axial slice
+  * 'xz' : coronal slice
+  * 'yz' : sagittal slice
+* sliceIdx : *int* <br>
+index of the slice to be plotted. It can take negative values. In that case `sliceIdx = Ns + sliceIdx` where Ns is the total number of slices in the relevant direction
+* vmin *float*, *optional* <br>
+minimum value of the chromatic bar. Default is `None` 
+* vmax *float*, *optional* <br>
+maximum value of the chromatic bar. Default is `None` 
+
+Returns
+
+* fig : *matplotlib.figure.Figure* <br>
+instance of *matplotlib.figure.Figure* relevant to the produced plot
+
+
+#### `plotEMField(self, em_field, comp, freq, ports, plane, sliceIdx, vmin=None, vmax=None)`
+
+Method for plotting the magnetic flux density field over a specific slice
+
+<p align="center">
+<img src="./images/plotEMField.png" alt="drawing" width="600"/>
+</p>
+
+Parameters
+
+* self : *EM_Field* <br>
+* em_field : *string* <br>
+*string* used to identify the EM field type to be plotted. Accepted values are "e_field" for the electric field and "b_field" for the magentic flux density
+* comp : *string* <br>
+component of the magnetic flux density field to be plotted. It can take the following values:
+  * 'x' : x-component
+  * 'y' : y-component
+  * 'z' : z-component
+  * 'mag' : magnitude of the magnetic flux density field vector (rms value)
+  * 'b1+' : magnitude of B<sub>1</sub><sup>+</sup> (accepted only if `em_field="b_field"`)
+  * 'b1-' : magnitude of B<sub>1</sub><sup>-</sup> (accepted only if `em_field="b_field"`)
+* freq : *float* <br>
+frequency, in hertz, of the magnetic flux density field to be plotted
+* ports : *list*, *numpy ndarray* <br>
+*list* or *numpy ndarray* of the port numbers whose EM field has to be plotted. Each entry, can take values from 1 to N<sub>P</sub> being N<sub>P</sub> the number of ports of the device
+* plane : *string* <br>
+slice to be plotted. It can take the following values:
+  * 'xy' : axial slice
+  * 'xz' : coronal slice
+  * 'yz' : sagittal slice
+* sliceIdx : *int* <br>
+index of the slice to be plotted. It can take negative values. In that case `sliceIdx = Ns + sliceIdx` where Ns is the total number of slices in the relevant direction
+* vmin *float*, *optional* <br>
+minimum value (in microtesla if `em_field='b_field'`) of the chromatic bar. Default is `None` 
+* vmax *float*, *optional* <br>
+maximum value (in microtesla if `em_field='b_field'`) of the chromatic bar. Default is `None` 
+
+Returns
+
+* fig : *matplotlib.figure.Figure* <br>
+instance of *matplotlib.figure.Figure* relevant to the produced plot
+
+
+#### `plotB(self, comp, freq, port, plane, sliceIdx, vmin=None, vmax=None)`
+**NOTE**: This method is replaced by the `plotEMField` method and will be removed in the next versions of CoSimPy
+
+Method for plotting the magnetic flux density field over a specific slice
+
+![image](./images/plotB.png)
 
 Parameters
 
@@ -967,10 +1447,11 @@ Returns
 * None
 
 #### `plotE(self, comp, freq, port, plane, sliceIdx, vmin=None, vmax=None)`
+**NOTE**: This method is replaced by the `plotEMField` method and will be removed in the next versions of CoSimPy
 
 Method for plotting the melectric field over a specific slice
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/plotE_n.png?raw=true)
+![image](./images/plotE_n.png)
 
 Parameters
 
@@ -1005,7 +1486,7 @@ Returns
 
 Method for generating a .xmf and a .h5 file to be imported in data analysis and visualization applications such as [ParaView](https://www.paraview.org/). In the .h5 files, the electric field and magnetic flux density field are stored as <f\>MHz-p<n\>-<F\>_<type\> where <f\> is the frequency value in megahertz, <n\> is the port number, <F\> is 'E' (electric field) or 'B' (magnetic flux density field) and <type\> can be 'real' or 'imag' identifying the real or imaginary part of the field phasor. Additional properties, defined along the *EM_Field* instance, are stored with their full name in the .h5 file.
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/ParaView.png?raw=true)
+![image](./images/ParaView.png)
 
 Parameters
 
@@ -1036,20 +1517,17 @@ Returns
 * EM_Field : *EM_Field* <br>
 *EM_Field* defined over the same frequency values of `self` *EM_Field*. The returned *EM_Field* is characterised by N<sub>Pout</sub> different distributions of EM fields corresponding to the number of rows of `p_incM` and `phaseM` method parameters
 
-#### `importFields_cst(directory, freqs, nPorts, nPoints=None, Pinc_ref=1, b_multCoeff=1, pkORrms='pk', imp_efield=True, imp_bfield=True, **kwargs)`
+#### `importFields_cst(directory, freqs, nPorts, nPoints=None, Pinc_ref=1, b_multCoeff=1, pkORrms='pk', imp_efield=True, imp_bfield=True, fileType = 'ascii', col_ascii_order = 0, **kwargs)`
 
-Static method which returns an *EM_Field* instance importing the data from [CST<sup>®</sup> STUDIO SUITE](https://www.3ds.com/products-services/simulia/products/cst-studio-suite/) standard ASCII export files whose columns are formatted as:
-
-|x, y, z, <EM\>xRe, <EM\>yRe, <EM\>zRe, <EM\>xIm, <EM\>yIm, <EM\>zIm|
-
-Results files must be collected in a dedicated directory and named as <field_str/>_<freq_str/>_port<n/>.txt where <field_str/> can be either 'efield', for the electric field result, or 'bfield' for magnetic flux density field results, <freq_str/> is a string identifying the frequency value in megahertz (e.g. '128.4') and <n/> is the number of the port supplied, in the simulation environment, to generate the relevant EM fields. All the EM quantities must be exported on the same regular grid.
+class method which returns an *EM_Field* instance importing the data from [CST<sup>®</sup> STUDIO SUITE](https://www.3ds.com/products-services/simulia/products/cst-studio-suite/) standard ASCII of HDF5 export files.<br>
+Results files must be collected in a dedicated directory and named as <field_str\>_<freq_str\>_port<n\>.txt where <field_str\> can be either 'efield', for the electric field result, or 'bfield' for magnetic flux density field results, <freq_str\> is a string identifying the frequency value in megahertz (e.g. '128.4') and <n\> is the number of the port supplied, in the simulation environment, to generate the relevant EM fields. All the EM quantities must be exported on the same regular grid.
 
 Parameters
 
 * directory : *string* <br>
 *string* reporting the path of the directory which contains the text files
 * freqs : *list*, *numpy ndarray* <br>
-*list* or *numpy ndarray* of *string* values reporting the frequency values as they are indicated in the results filenames (<freq_str/>)
+*list* or *numpy ndarray* of *string* values reporting the frequency values as they are indicated in the results filenames (<freq_str\>)
 * nPorts : *int* <br>
 number of ports for which the results are available
 * nPoints : *list*, *numpy ndarray*, *optional* <br>
@@ -1063,7 +1541,14 @@ if 'pk' the values contained in the result files are interpreted as peak values,
 * imp_efield : *bool*, *optional* <br>
 if `True` the method imports the results relevant to the electric field. Default is `True`
 * imp_bfield : *bool*, *optional* <br>
-if `True` the method imports the results relevant to the magnetic flux density field. Default is `True`
+if `True` the method imports the results relevant to the magnetic flux density field. Default default is "ascii"
+* fileType : *string*, *optional* <br>
+*string* identifying the type of files collecting the field data. It can be either "ascii" or "hdf5". Default is "ascii"
+* col_ascii_order : *int*, *optional* <br>
+*int* identifying the column order in the ascii files.<br>
+if 0: |x, y, z, <EM\>xRe, <EM\>yRe, <EM\>zRe, <EM\>xIm, <EM\>yIm, <EM\>zIm|<br>
+if 1: |x, y, z, <EM\>xRe, <EM\>xIm, <EM\>yRe, <EM\>yIm, <EM\>zRe, <EM\>zIm|<br>
+If fileType = "hdf5" this argument is not considered. Default is 0
 * **kwargs : *list*, *numpy ndarray*, *optional* <br>
 additional properties defined over the same N<sub>N</sub> spatial points over which the electric and magnetic flux density fields are defined. They can be *list* or *numpy ndarray* with a length equal to N<sub>N</sub>
 
@@ -1074,7 +1559,7 @@ Returns
 
 #### `importFields_s4l(directory, freqs, nPorts, Pinc_ref=1, b_multCoeff=1, pkORrms='pk', imp_efield=True, imp_bfield=True, **kwargs)`
 
-Static method which returns an *EM_Field* instance importing the data from [Sim4Life](https://zmt.swiss/sim4life/) standard export .mat files. Results files must be collected in a dedicated directory and named as <field_str/>_port<n/>.mat where <field_str/> can be either 'efield', for the electric field results, or 'bfield' for magnetic flux density field results and <n/> is the number of the ports supplied, in the simulation environment, to generate the relevant EM field. All the EM quantities must be exported on the same regular grid.
+class method which returns an *EM_Field* instance importing the data from [Sim4Life](https://zmt.swiss/sim4life/) standard export .mat files. Results files must be collected in a dedicated directory and named as <field_str/>_port<n/>.mat where <field_str/> can be either 'efield', for the electric field results, or 'bfield' for magnetic flux density field results and <n/> is the number of the ports supplied, in the simulation environment, to generate the relevant EM field. All the EM quantities must be exported on the same regular grid.
 
 Parameters
 
@@ -1113,6 +1598,8 @@ This class represents the link between the *S_Matrix* and *EM_Field* classes. An
 *S_Matrix* instance defined over N<sub>f,s</sub> frequency values and with N<sub>P</sub> ports
 * `RF_Coil.em_field` : *EM_Field*<br>
 *EM_Field* instance defined over N<sub>f,em</sub> frequency values and with N<sub>P</sub> ports
+* `RF_Coil.nPorts` : *int* <br>
+number of ports associated with the RF coil (N<sub>P</sub>)
 
 ### Methods
 
@@ -1154,7 +1641,6 @@ Out:
     """""""""""""""
         RF COIL
     """""""""""""""
-
 
 
 """""""""""""""
@@ -1202,7 +1688,9 @@ Parameters
 * networks : *list* <br>
 *list* with length equal to the number of port of `self.s_matrix` either containing `None` values or *S_Matrix* instances defined over the same frequency values of `self.s_matrix`. If the n-th element of `networks` is `None`, the n-th port of `self` is not connected to any other network in the returned *RF_Coil*. If the n-th element of `networks` is an N-ports *S_Matrix*, its first port must share the same impedance of the n-th port of `self` and the two ports are connected together. In the returned *RF_Coil*, the n-th port of `self` is therefore expanded into (N-ports - 1) ports. The example proposed in the image below should clarify the workflow
 
-![](https://github.com/umbertozanovello/CoSimPy/blob/main/docs/images/singlePortConnSMatrix.png?raw=true)
+<p align="center">
+<img src="./images/singlePortConnSMatrix.png" alt="drawing" width="400"/>
+</p>
 
 * comp_Pinc : *bool*, *optional* <br>
 if `True` and the `self.em_field` property is not `None`, the method returns an *RF_Coil* instance whose `em_field` property is updated according to the new connections. If the `self.em_field` property is `None`, the `em_field` property of the returned *RF_Coil* is `None` but connection data are stored in the new *RF_Coil*. If `False` (default value), the `em_field` property of the returned *RF_Coil* is `None` and no connection data are stored
@@ -1229,7 +1717,49 @@ Returns
 * RF_Coil : *RF_Coil* <br>
 The new *RF_Coil* resulting form the connection of the original `self` *RF_Coil* with the *S_Matrix* `other`. It is worth noting that, if the network, described by the *S_Matrix* `other`, generates, under the given supplying conditions, an EM field which is not negligible with respect to that generated by the unconnected RF coil, the EM field associated with the returned *RF_Coil* can be inaccurate
 
-#### `powerBalance(self, p_inc, voxVols=None, elCond=None, printReport=False)`
+#### `duplicatePortsParallel(self, ports, comp_Pinc=True)`
+
+The method splits in two parallel ports, all the ports listed in ports. 
+
+Parameters
+
+* cls : *RF_Coil* class
+* ports : *list*, *numpy.ndarray* <br>
+*list* or *numpy.ndarray* listing the port numbers (starting from one) that have to be splitted. Each port can be splitted once only, therefore no repetitions are expected inside ports
+* comp_Pinc : *bool*, *optional* <br>
+if `True` (default value) and the `self.em_field` property is not `None`, the method returns an *RF_Coil* instance whose `em_field` property is updated according to the new connections. If the `self.em_field` property is `None`, the `em_field` property of the returned *RF_Coil* is `None` but connection data are stored in the new *RF_Coil*. If `False`, the `em_field` property of the returned *RF_Coil* is `None` and no connection data are stored
+
+Returns
+
+* RF_Coil : *RF_Coil*
+*RF_Coil* instance whose selected ports are splitted in two parallel ports.
+
+<p align="center">
+<img src="./images/duplicateParallel.png" alt="drawing" width="400"/>
+</p>
+
+#### `duplicatePortsSeries(self, ports, comp_Pinc=True)`
+
+The method splits in two serires ports, all the ports listed in ports. 
+
+Parameters
+
+* cls : *RF_Coil* class
+* ports : *list*, *numpy.ndarray* <br>
+*list* or *numpy.ndarray* listing the port numbers (starting from one) that have to be splitted. Each port can be splitted once only, therefore no repetitions are expected inside ports
+* comp_Pinc : *bool*, *optional* <br>
+if `True` (default value) and the `self.em_field` property is not `None`, the method returns an *RF_Coil* instance whose `em_field` property is updated according to the new connections. If the `self.em_field` property is `None`, the `em_field` property of the returned *RF_Coil* is `None` but connection data are stored in the new *RF_Coil*. If `False`, the `em_field` property of the returned *RF_Coil* is `None` and no connection data are stored
+
+Returns
+
+* RF_Coil : *RF_Coil*
+*RF_Coil* instance whose selected ports are splitted in two parallel ports.
+
+<p align="center">
+<img src="./images/duplicateSeries.png" alt="drawing" width="400"/>
+</p>
+
+#### `powerBalance(self, p_inc, voxVols=None, elCond_key=None, printReport=False)`
 
 when the ports of the device are supplied according to the incident powers listed in p_inc, the method computes the power balance comprising: the total reflected power, the power lost in the last connected network, the power deposited by the electric field, the sum of the radiated power and power lost in the unconnected device
 
@@ -1238,12 +1768,11 @@ Parameters
 * p_inc : *list*, *numpy ndarray*
 *list* or *numpy ndarray* with a length equal to the number of ports of the device. `p_inc[i]` is the power incident to the i-th port considered for the power balance computation
 * voxVols : *int*, *float*
-volume, in m<sup>3</sup>, of each voxel over which the electric field has been defined. This argument can be `None` if the `e_field` property of the *EM_Field* instance is `None`. Default is `None`.
-* elCond : *list*, *numpy ndarray*, *optional*
-*list* or *numpy ndarray* reporting the electrical conductivity associated with the 
-N<sub>N</sub> points over which the electric field is defined. If `None`, the method looks for the homonym property defined among the *EM_Field* instance `properties` property. Default is `None`
+volume, in m<sup>3</sup>, of each voxel over which the electric field has been defined. If `None`, the power deposited by the elctric field is not accounted in the power balance computation. Default is `None`.
+* elCond_key : *string*<br>
+*string* of the key in the `self.properties` dictionary associated with the electrical conductivity. If `None`, the power deposited by the elctric field is not accounted in the power balance computation. Default is `None`
 * printReport : *bool*<br>
-if `True` the power balance is printed when the method is called
+if `True` a power balance report is printed when the method is called
 
 
 Returns
@@ -1251,10 +1780,64 @@ Returns
 * powBal : *dict* <br>
   dictionary with the following keys:
   - *P_inc_tot* : *numpy  ndarray*<br>
-  N<sub>f</sub> elements *numpy  ndarray* reporting the total incident power at each frequency value. If the `e_field` property of the *EM_Field* instance in `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
+  N<sub>f</sub> elements *numpy  ndarray* reporting the total incident power at each frequency value. If the `em_field` property of the `RF_Coil` instance, the `e_field` property of the *EM_Field* instance, the `voxVols` argument or the `elCond_key` argument are `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
   - *P_refl* : *numpy  ndarray*<br>
-  N<sub>f</sub> elements *numpy  ndarray* reporting the total reflected power at each frequency value. If the `e_field` property of the *EM_Field* instance in `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
+  N<sub>f</sub> elements *numpy  ndarray* reporting the total reflected power at each frequency value. If the `em_field` property of the `RF_Coil` instance, the `e_field` property of the *EM_Field* instance, the `voxVols` argument or the `elCond_key` argument are `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
   - *P_dep* : *numpy  ndarray*, *optional*<br>
-  N<sub>f</sub> elements *numpy  ndarray* reporting the power deposited by the electric field in the non-zero electrical conductivity voxels. N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined. If the `e_field` property of the *EM_Field* instance is `None`, this key will not be defined
-  - *P_circ_loss* : N<sub>f</sub> elements *numpy  ndarray* reporting the power lost in the last connected network at each frequency value. If the `e_field` property of the *EM_Field* instance in `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined. If the *RF_Coil* instance has never been connected to any external network or connection data have not been stored, this key will not be defined
-  - *P_other* : N<sub>f</sub> elements *numpy  ndarray* reporting the power lost due to other type of losses (*e.g* radiation, power lost in the unconnected device) at each frequency value. *P_other* is computed as the total (at all ports) incident power subtracted by the other computed power losses. If the `e_field` property of the *EM_Field* instance in `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
+  N<sub>f</sub> elements *numpy  ndarray* reporting the power deposited by the electric field. N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined. If the `em_field` property of the `RF_Coil` instance, the `e_field` property of the *EM_Field* instance, the `voxVols` argument or the `elCond_key` argument are `None`, this key will not be defined
+  - *P_circ_loss* : N<sub>f</sub> elements *numpy  ndarray* reporting the power lost in the last connected network at each frequency value. If the `em_field` property of the `RF_Coil` instance, the `e_field` property of the *EM_Field* instance, the `voxVols` argument or the `elCond_key` argument are `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined. If the *RF_Coil* instance has never been connected to any external network or connection data have not been stored, this key will not be defined
+  - *P_other* : N<sub>f</sub> elements *numpy  ndarray* reporting the power lost due to other type of losses (*e.g* radiation, power lost in the unconnected device) at each frequency value. *P_other* is computed as the total (at all ports) incident power subtracted by the other computed power losses. If the `em_field` property of the `RF_Coil` instance, the `e_field` property of the *EM_Field* instance, the `voxVols` argument or the `elCond_key` argument are `None`, N<sub>f</sub> is the number of frequency values over which the *S_Matrix* instance has been defined. Otherwise N<sub>f</sub> is the number of frequency values over which the *EM_Field* instance has been defined
+
+#### `connectPorts(self, port_pairs, sMats, comp_Pinc=True)`
+
+The method returns an *RF_Coil* instance where the port pairs of the `self` *RF_Coil* instance, listed in `port_pairs` aurgument, are connected together through the *S_Matrix* instances listed in `sMats`.
+
+Parameters
+
+* self : *RF_Coil*
+* port_pairs : *list*, *numpy.ndarray* <br>
+N<sub>PP</sub> 🞩 2 *list* or *numpy.ndarray* listing the port pairs that have to be connected together through the N<sub>PP</sub> *S_Matrix* instances listed in `sMats`
+* sMats : *list*, *numpy.ndarray* <br>
+N<sub>PP</sub> *list* or *numpy.ndarray* listing the *S_Matrix* instances used to connect together the port pairs listed in `port_pairs`. Each *S_Matrix* instance has to be defined over the same frequency values over which the `self.s_matrix` *S_Matrix* instance is defined
+* comp_Pinc : *bool*, *optional* <br>
+if `True` (default value) and the `self.em_field` property is not `None`, the method returns an *RF_Coil* instance whose `em_field` property is updated according to the new connections. If the `self.em_field` property is `None`, the `em_field` property of the returned *RF_Coil* is `None` but connection data are stored in the new *RF_Coil*. If `False`, the `em_field` property of the returned *RF_Coil* is `None` and no connection data are stored
+
+<p align="center">
+<img src="./images/connectPorts.png" alt="drawing" width="500"/>
+</p>
+
+Returns
+
+* s_load : *S_Matrix* <br>
+*S_Matrix* instance with a number of ports equal to 2(N<sub>P</sub>-N<sub>PP</sub>), where N<sub>P</sub> is the number of ports of `self` and N<sub>PP</sub> is the number of port pairs that have to be connected together through the *S_Matrix* instances listed in `sMats`. 
+
+#### `saveRFCoil(self, filename, description="")`
+
+The method allows to save the *RF_Coil* instance in a binary format with *.cspy* extension.
+
+Parameters
+
+* self : *RF_Coil*
+* filename : *string* <br>
+*string* reporting the path and filename of the binary file containing the data relevant to the *RF_Coil* instance
+* description : *string*, *optional* <br>
+*string* containing optional information that can be saved as ASCII in the binary file header. Default is ""
+
+Returns
+
+* *None*
+
+#### `loadRFCoil(cls, filename, **kwarg)`
+
+*class method* that allows to load the *RF_Coil* instance stored in the binary file generated by the `saveRFCoil` method.
+
+Parameters
+
+* cls : *RF_Coil* class
+* filename : *string* <br>
+*string* reporting the path and filename of the binary *.cspy* file containing the data relevant to the *RF_Coil* instance
+
+Returns
+
+* RF_Coil : *RF_Coil*
+*RF_Coil* instance loaded from the *.cspy* file
